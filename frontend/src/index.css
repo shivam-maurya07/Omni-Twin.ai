@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { height: 100%; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #2a3140; border-radius: 4px; }
+
+.risk-green  { background-color: #16a34a; }
+.risk-yellow { background-color: #eab308; }
+.risk-orange { background-color: #f97316; }
+.risk-red    { background-color: #ef4444; }
+.risk-blue   { background-color: #38bdf8; }

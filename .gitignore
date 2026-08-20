@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
+
+# Backend runtime artifacts
+backend/omnitwin.db
+backend/models_store/*.pkl
+backend/models_store/metrics.json
+
+# Data
+data/generated/*.csv
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.log
