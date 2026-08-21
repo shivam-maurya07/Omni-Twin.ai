@@ -12,15 +12,13 @@ from app.config import (
 from app.ml.predict import dominant_defect_class, predict_batch
 from app.ml.features import build_features
 from app.simulation.scenarios import SCENARIOS
-from app.simulation.telemetry import AnomalyConfig, step_station_physics
+from app.simulation.telemetry import AMBIENT_TEMP_BY_TYPE, DEFAULT_AMBIENT_TEMP, AnomalyConfig, step_station_physics
 from app.simulation.stations import TelemetryPoint
 from app.simulation.vehicles import MODELS, Vehicle
 from app.twin_state import TwinState
 from app.virtual_sensors.virtual_sensor import update_virtual_sensor
 
 log = logging.getLogger("omnitwin.engine")
-
-AMBIENT = 24.0
 
 
 def _observable_temp(state: TwinState, index: Optional[int]) -> Optional[float]:
@@ -173,7 +171,8 @@ class SimulationEngine:
             feat = build_features(
                 cycle_time=st.cycle_time, target_cycle_time=st.target_cycle_time,
                 queue_length=st.queue_length, prev_queue_length=prev_queue_snapshot.get(i, st.queue_length),
-                health=st.health, temperature=observable_temp, ambient_temp=AMBIENT,
+                health=st.health, temperature=observable_temp,
+                ambient_temp=AMBIENT_TEMP_BY_TYPE.get(st.type, DEFAULT_AMBIENT_TEMP),
                 torque=st.torque, vibration=st.vibration, agv_delay=st.agv_delay,
                 operator_dwell=st.operator_dwell, incoming_risk=st.incoming_risk,
                 local_anomaly=st.local_anomaly,

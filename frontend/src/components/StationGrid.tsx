@@ -50,7 +50,7 @@ export default function StationGrid({ stations, selected, onSelect, scenarioTarg
               <span className="text-[11px] font-semibold text-slate-300">{s.id}</span>
               <span className={`h-2.5 w-2.5 rounded-full ${RISK_COLOR[s.risk_level]} ring-4 ${RISK_RING[s.risk_level]}`} />
             </div>
-            <div className="mt-1 truncate text-[10px] text-slate-500">{s.type}</div>
+            <div className="mt-1 truncate text-[10px] text-slate-500" title={s.type}>{s.name}</div>
             <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
               <span>Q {s.queue_length}/{s.capacity}</span>
               <span className={statusColor(s.status)}>{s.status}</span>

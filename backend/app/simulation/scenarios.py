@@ -25,7 +25,7 @@ SCENARIOS = {
     },
     "temperature_spike": {
         "label": "Temperature Spike",
-        "default_target": 11,
+        "default_target": 14,
         "config": AnomalyConfig(
             kind="temperature_spike", severity=0.7,
             temp_bias=22.0, torque_var_mult=1.3,

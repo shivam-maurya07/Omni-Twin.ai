@@ -18,9 +18,9 @@ export default function PredictionPanel({ stations, onSelectStation }: { station
             onClick={() => onSelectStation(s.id)}
             className="w-full rounded-md border border-edge bg-panel2 px-3 py-2 text-left hover:border-slate-600"
           >
-            <div className="mb-1 flex items-center justify-between text-xs">
-              <span className="font-semibold text-white">{s.id}</span>
-              <span className="text-slate-500">{s.type}</span>
+            <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+              <span className="shrink-0 font-semibold text-white">{s.id}</span>
+              <span className="min-w-0 truncate text-slate-500" title={s.type}>{s.name}</span>
             </div>
             <Bar label="Bottleneck risk" value={s.bottleneck_probability} color="bg-orange-500" />
             <Bar label="Defect risk" value={s.defect_probability} color="bg-rose-500" />

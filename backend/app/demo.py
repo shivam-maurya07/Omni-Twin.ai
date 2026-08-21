@@ -27,8 +27,13 @@ from app.explainability.shap_explain import explain
 from app.interventions.intervention_engine import apply_intervention, rank_interventions
 from app.ml.predict import get_defect_bundle
 from app.simulation.graph import downstream_of
+from app.simulation.telemetry import AMBIENT_TEMP_BY_TYPE, DEFAULT_AMBIENT_TEMP
 
 log = logging.getLogger("omnitwin.demo")
+
+
+def _ambient_for(station) -> float:
+    return AMBIENT_TEMP_BY_TYPE.get(station.type, DEFAULT_AMBIENT_TEMP)
 
 
 async def run_signature_demo(runtime_module) -> None:
@@ -84,7 +89,8 @@ async def run_signature_demo(runtime_module) -> None:
         feat = build_features(
             cycle_time=worst_station.cycle_time, target_cycle_time=worst_station.target_cycle_time,
             queue_length=worst_station.queue_length, prev_queue_length=worst_station.queue_length,
-            health=worst_station.health, temperature=worst_station.temperature, ambient_temp=24.0,
+            health=worst_station.health, temperature=worst_station.temperature,
+            ambient_temp=_ambient_for(worst_station),
             torque=worst_station.torque, vibration=worst_station.vibration, agv_delay=worst_station.agv_delay,
             operator_dwell=worst_station.operator_dwell, incoming_risk=worst_station.incoming_risk,
             local_anomaly=worst_station.local_anomaly,

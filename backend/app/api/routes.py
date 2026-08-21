@@ -17,6 +17,7 @@ from app.models.schemas import (
 )
 from app.simulation.graph import NUM_STATIONS as _  # noqa: F401 (re-export sanity)
 from app.simulation.scenarios import SCENARIOS
+from app.simulation.telemetry import AMBIENT_TEMP_BY_TYPE, DEFAULT_AMBIENT_TEMP
 
 log = logging.getLogger("omnitwin.api")
 router = APIRouter(prefix="/api")
@@ -173,7 +174,8 @@ async def get_explanation(station_id: str, kind: str = "defect"):
     feat = build_features(
         cycle_time=st.cycle_time, target_cycle_time=st.target_cycle_time,
         queue_length=st.queue_length, prev_queue_length=st.queue_length,
-        health=st.health, temperature=observable_temp, ambient_temp=24.0,
+        health=st.health, temperature=observable_temp,
+        ambient_temp=AMBIENT_TEMP_BY_TYPE.get(st.type, DEFAULT_AMBIENT_TEMP),
         torque=st.torque, vibration=st.vibration, agv_delay=st.agv_delay,
         operator_dwell=st.operator_dwell, incoming_risk=st.incoming_risk,
         local_anomaly=st.local_anomaly,

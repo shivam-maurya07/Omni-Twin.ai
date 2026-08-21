@@ -19,11 +19,68 @@ STATION_TYPE_CYCLE = [
     "Quality Control",
 ]
 
+# ---------------------------------------------------------------------------
+# The realistic 30-station flow.
+#
+# Each entry is (specific station name, phase). This replaces cycling
+# `STATION_TYPE_CYCLE` every 10 stations (which made S11-S20 and S21-S30
+# visually and functionally identical to S01-S10 -- the "repetition" a real
+# car line does not have). `STATION_TYPE_CYCLE` above is kept only for
+# backward-compatible imports; the line is now built from STATION_DEFINITIONS.
+#
+# Phase boundaries and the S09 (welding) / S14 (paint) virtual-sensor
+# placements follow the automotive press shop -> body shop -> paint shop ->
+# final assembly -> testing flow.
+# ---------------------------------------------------------------------------
+STATION_DEFINITIONS = [
+    # -- Press Shop: S01-S05 --------------------------------------------
+    ("Material Intake", "Press Shop"),
+    ("Blanking", "Press Shop"),
+    ("Stamping", "Press Shop"),
+    ("Forming", "Press Shop"),
+    ("Panel Inspection", "Press Shop"),
+    # -- Body Shop: S06-S11 -----------------------------------------------
+    ("Underbody Assembly", "Body Shop"),
+    ("Side Frame Assembly", "Body Shop"),
+    ("Body Framing", "Body Shop"),
+    ("Robotic Welding", "Body Shop"),
+    ("Structural Inspection", "Body Shop"),
+    ("Body-in-White QC", "Body Shop"),
+    # -- Paint Shop: S12-S16 ------------------------------------------------
+    ("Surface Preparation", "Paint Shop"),
+    ("Primer Application", "Paint Shop"),
+    ("Base Coat Painting", "Paint Shop"),
+    ("Clear Coat & Curing", "Paint Shop"),
+    ("Paint Quality Inspection", "Paint Shop"),
+    # -- Final Assembly: S17-S25 ---------------------------------------------
+    ("Wiring Harness", "Final Assembly"),
+    ("Interior Assembly", "Final Assembly"),
+    ("Instrument Panel", "Final Assembly"),
+    ("Powertrain Installation", "Final Assembly"),
+    ("Battery Integration", "Final Assembly"),
+    ("Chassis Assembly", "Final Assembly"),
+    ("Wheel Assembly", "Final Assembly"),
+    ("Door & Exterior Fitment", "Final Assembly"),
+    ("Final Assembly Check", "Final Assembly"),
+    # -- Testing & Quality: S26-S30 -------------------------------------------
+    ("Electrical System Test", "Testing"),
+    ("Functional Testing", "Testing"),
+    ("Safety & Quality Inspection", "Testing"),
+    ("End-of-Line Testing", "Testing"),
+    ("Final Approval / Dispatch", "Testing"),
+]
+assert len(STATION_DEFINITIONS) == NUM_STATIONS
+
 # Stations that do NOT have a physical sensor installed. Their telemetry is
 # reconstructed by the physics-informed virtual sensor module instead of
 # being read "directly" from the simulator. Station ids are 1-indexed
-# (S01..S30) to match the pitch document.
-SENSORLESS_STATION_IDS = [11, 23]
+# (S01..S30).
+#   S09 Robotic Welding      -> "virtual sensor detects abnormal welding
+#                                temperature" (no physical sensor on the weld
+#                                gun tip)
+#   S14 Base Coat Painting   -> booth/oven temperature reconstructed from
+#                                neighbouring stations rather than measured
+SENSORLESS_STATION_IDS = [9, 14]
 
 # ---------------------------------------------------------------------------
 # Simulation engine timing

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import networkx as nx
 
-from app.config import NUM_STATIONS, STATIONS_PER_ROW, STATION_TYPE_CYCLE
+from app.config import NUM_STATIONS, STATIONS_PER_ROW, STATION_DEFINITIONS
 
 
 def station_id(index: int) -> str:
@@ -36,12 +36,12 @@ def build_line_graph() -> nx.DiGraph:
         col_in_row = (i - 1) % STATIONS_PER_ROW
         # serpentine layout: even rows left->right, odd rows right->left
         col = col_in_row if row % 2 == 0 else (STATIONS_PER_ROW - 1 - col_in_row)
-        station_type = STATION_TYPE_CYCLE[(i - 1) % len(STATION_TYPE_CYCLE)]
+        station_name, phase = STATION_DEFINITIONS[i - 1]
         g.add_node(
             i,
             sid=station_id(i),
-            name=f"{station_type} {station_id(i)}",
-            type=station_type,
+            name=station_name,
+            type=phase,
             row=row,
             col=col,
         )

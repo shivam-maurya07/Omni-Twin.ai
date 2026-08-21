@@ -16,7 +16,8 @@ from typing import Optional
 from app.simulation.stations import Station
 
 AMBIENT_TEMP_BY_TYPE = {
-    "Welding": 38.0, "Paint": 34.0, "Battery Assembly": 30.0,
+    "Body Shop": 38.0,   # robotic welding heat
+    "Paint Shop": 34.0,  # booths + curing ovens
 }
 DEFAULT_AMBIENT_TEMP = 24.0
 
@@ -114,3 +115,4 @@ def step_station_physics(
         "vibration_norm": round(vibration_norm, 3),
         "health_deficit": round(1 - station.health, 3),
     }
+
