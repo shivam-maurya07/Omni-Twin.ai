@@ -77,4 +77,26 @@ SCENARIOS = {
             agv_delay_bias=6.0, health_decay_mult=4.5, cycle_time_mult=1.3,
         ),
     },
+    "intermittent_fault": {
+        "label": "Intermittent Fault",
+        "default_target": 22,
+        # Addresses the "intermittent and difficult to isolate using data
+        # alone" real-world complexity: instead of one smooth ramp, the
+        # anomaly flickers on for a short burst then goes fully dormant on
+        # a repeating cycle. It's meant to be genuinely harder to catch --
+        # only a model watching the *cumulative* propagated risk signal
+        # (which decays slowly, not instantly) and the station's health
+        # trend (which doesn't fully recover between bursts) will flag it
+        # before it eventually causes a real defect, rather than a naive
+        # instantaneous "is anything wrong right now" check.
+        "config": AnomalyConfig(
+            kind="intermittent_fault", severity=0.65,
+            torque_bias=9.0, torque_var_mult=2.6,
+            temp_bias=8.0, vibration_mult=1.7,
+            health_decay_mult=2.0, cycle_time_mult=1.12,
+        ),
+        "intermittent": True,
+        "intermittent_active_ticks": 6,
+        "intermittent_dormant_ticks": 11,
+    },
 }

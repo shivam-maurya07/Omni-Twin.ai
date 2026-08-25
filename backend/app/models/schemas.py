@@ -24,3 +24,7 @@ class CounterfactualRequest(BaseModel):
 
 class SimSpeedRequest(BaseModel):
     speed: float = 1.0  # 1x, 2x, 5x
+
+
+class ManualCheckRequest(BaseModel):
+    result: str  # "pass" | "flag"

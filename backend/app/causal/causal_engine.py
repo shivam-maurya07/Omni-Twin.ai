@@ -70,7 +70,7 @@ def causal_dag_dict() -> dict:
 def _clone_station(st: Station) -> Station:
     clone = Station(
         index=st.index, name=st.name, type=st.type, row=st.row, col=st.col,
-        has_physical_sensor=st.has_physical_sensor,
+        sensor_tier=st.sensor_tier,
         target_cycle_time=st.target_cycle_time, cycle_time=st.cycle_time,
         capacity=st.capacity, queue_length=st.queue_length,
         temperature=st.temperature, torque=st.torque, vibration=st.vibration,

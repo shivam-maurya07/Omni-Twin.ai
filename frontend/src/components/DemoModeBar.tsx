@@ -1,27 +1,60 @@
-import { Sparkles } from "lucide-react";
+import { Radio } from "lucide-react";
 
 const STEPS = [
-  "Normal operation", "Anomaly injected", "Propagating", "Risk predicted",
-  "Root cause explained", "Intervention recommended", "Intervention applied", "Recovered",
+  "Normal", "Anomaly", "Propagating", "Predicted",
+  "Explained", "Recommended", "Applied", "Recovered",
 ];
 
 export default function DemoModeBar({ active, step, log }: { active: boolean; step: number; log: string[] }) {
   if (!active && log.length === 0) return null;
+  const progress = STEPS.length > 1 ? step / (STEPS.length - 1) : 0;
+
   return (
-    <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
-      <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-sky-300">
-        <Sparkles size={14} /> Signature Demo {active ? "— running" : "— finished"}
+    <div className="rounded border border-hairline bg-panel">
+      <div className="flex items-center justify-between border-b border-hairline px-5 py-3">
+        <div className="flex items-center gap-2.5">
+          <Radio size={14} className={active ? "text-signal" : "text-dim"} />
+          <span className="font-display text-[13px] font-semibold tracking-tight text-ink">
+            Signature Walkthrough
+          </span>
+        </div>
+        <span className={`font-mono text-[10px] uppercase tracking-[0.14em] ${active ? "text-signal" : "text-dim"}`}>
+          {active ? "in progress" : "complete"}
+        </span>
       </div>
-      <div className="mb-2 flex gap-1">
-        {STEPS.map((label, i) => (
-          <div key={label} className="flex-1">
-            <div className={`h-1.5 rounded-full ${i <= step ? "bg-sky-400" : "bg-slate-800"}`} />
-            <div className={`mt-1 truncate text-[9px] ${i <= step ? "text-sky-300" : "text-slate-600"}`}>{label}</div>
+
+      <div className="px-5 pt-5">
+        <div className="relative">
+          <div className="spine-track">
+            <span style={{ transform: `scaleX(${progress})` }} />
+          </div>
+          <div className="mt-3 grid" style={{ gridTemplateColumns: `repeat(${STEPS.length}, 1fr)` }}>
+            {STEPS.map((label, i) => {
+              const reached = i <= step;
+              return (
+                <div key={label} className="flex flex-col items-center gap-1.5 text-center">
+                  <span
+                    className={`h-2 w-2 rounded-full border transition-colors ${
+                      reached ? "border-signal bg-signal" : "border-hairline bg-panel"
+                    } ${i === step && active ? "animate-pulse" : ""}`}
+                  />
+                  <span className={`font-mono text-[9.5px] leading-tight ${reached ? "text-ink" : "text-dim"}`}>
+                    {label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="telemetry-log max-h-32 space-y-1 overflow-y-auto px-5 py-4 text-dim">
+        {log.slice(-8).map((l, i) => (
+          <div key={i} className="line flex gap-2">
+            <span className="shrink-0 text-signal/70">›</span>
+            <span>{l}</span>
           </div>
         ))}
-      </div>
-      <div className="max-h-24 space-y-0.5 overflow-y-auto text-[11px] text-slate-400">
-        {log.slice(-6).map((l, i) => <div key={i}>› {l}</div>)}
       </div>
     </div>
   );

@@ -21,7 +21,8 @@ class StationConfig(Base):
     sid = Column(String, unique=True)
     name = Column(String)
     type = Column(String)
-    has_physical_sensor = Column(Integer)
+    has_physical_sensor = Column(Integer)  # deprecated, kept for backward compat; see sensor_tier
+    sensor_tier = Column(String, default="full")
 
 
 class AlertRecord(Base):
@@ -64,8 +65,8 @@ class TelemetrySnapshot(Base):
     tick = Column(Integer)
     station = Column(String)
     temperature = Column(Float, nullable=True)
-    torque = Column(Float)
-    vibration = Column(Float)
+    torque = Column(Float, nullable=True)
+    vibration = Column(Float, nullable=True)
     cycle_time = Column(Float)
     queue_length = Column(Integer)
     health = Column(Float)

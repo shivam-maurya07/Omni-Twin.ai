@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from app.causal.causal_engine import rollout
+from app.config import MAINTENANCE_WINDOW_REQUIRED_ACTIONS
 from app.simulation.graph import downstream_of
 from app.simulation.propagation import PropagationEngine
 from app.simulation.stations import Station
@@ -16,6 +17,24 @@ INTERVENTION_TYPES = [
 ]
 
 
+class MaintenanceWindowRequired(Exception):
+    """Raised when a physical/control-logic-changing action is attempted
+    while no scheduled maintenance window is open. Real plants only permit
+    this class of change during scheduled, infrequent windows -- see
+    app.config.MAINTENANCE_WINDOW_REQUIRED_ACTIONS."""
+
+    def __init__(self, action: str):
+        self.action = action
+        super().__init__(
+            f"'{action}' changes physical tooling/line configuration and can only be "
+            f"applied during an open scheduled maintenance window."
+        )
+
+
+def requires_maintenance_window(action: str) -> bool:
+    return action in MAINTENANCE_WINDOW_REQUIRED_ACTIONS
+
+
 @dataclass
 class InterventionCandidate:
     action: str
@@ -24,6 +43,7 @@ class InterventionCandidate:
     expected_defect_delta: float
     confidence: float
     description: str
+    requires_maintenance_window: bool = False
 
 
 def _override_for(action: str, target: int) -> Dict[int, AnomalyConfig]:
@@ -97,6 +117,7 @@ def rank_interventions(
                 expected_defect_delta=round(df_delta, 4),
                 confidence=round(confidence, 1),
                 description=_describe(action, target_station),
+                requires_maintenance_window=requires_maintenance_window(action),
             )
         )
 
@@ -117,13 +138,22 @@ def _describe(action: str, target: int) -> str:
     }[action]
 
 
-def apply_intervention(stations: Dict[int, Station], action: str, target: int) -> dict:
+def apply_intervention(
+    stations: Dict[int, Station], action: str, target: int, maintenance_window_open: bool = False,
+) -> dict:
     """Mutate the LIVE twin state. This is the only function in the
     codebase allowed to change station state as a side effect of a user
-    action (as opposed to the tick loop)."""
+    action (as opposed to the tick loop).
+
+    Raises MaintenanceWindowRequired (without mutating anything) if `action`
+    is one of app.config.MAINTENANCE_WINDOW_REQUIRED_ACTIONS and
+    `maintenance_window_open` is False."""
     st = stations.get(target)
     if st is None:
         raise ValueError(f"Unknown station {target}")
+
+    if requires_maintenance_window(action) and not maintenance_window_open:
+        raise MaintenanceWindowRequired(action)
 
     before = {
         "bottleneck_probability": st.bottleneck_probability,

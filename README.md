@@ -137,15 +137,38 @@ Physical/Observable domain (simulated)
 | SHAP explainability (+ fallback) | `backend/app/explainability/shap_explain.py` |
 | Causal DAG + counterfactual rollouts | `backend/app/causal/causal_engine.py` |
 | Intervention ranking + real state mutation | `backend/app/interventions/intervention_engine.py` |
+| Maintenance-window gating | `backend/app/config.py` (`MAINTENANCE_WINDOW_REQUIRED_ACTIONS`), `intervention_engine.py` |
+| Manual checklist workflow | `backend/app/simulation/manual_checklist.py` |
+| Alert-outcome evaluation / trust metric | `backend/app/twin_state.py` (`evaluate_pending_alerts`) |
 | Signature demo orchestration | `backend/app/demo.py` |
 | REST API | `backend/app/api/routes.py` |
 | WebSocket live feed | `backend/app/api/ws.py` |
 | SQLite persistence (alerts/interventions/scenarios/snapshots) | `backend/app/db.py`, `app/persistence.py` |
-| Dashboard | `frontend/src/App.tsx` + `frontend/src/components/*` |
+| Floor dashboard | `frontend/src/App.tsx` + `frontend/src/components/*` |
+| Plant Manager / Leadership views | `frontend/src/components/PlantManagerView.tsx`, `LeadershipView.tsx` |
 
 ---
 
-## ML pipeline
+## The 30-station line
+
+Stations follow a real automotive flow instead of a repeating pattern —
+`app/config.py: STATION_DEFINITIONS`:
+
+| Phase | Stations | 
+|---|---|
+| **Press Shop** | S01 Material Intake · S02 Blanking · S03 Stamping · S04 Forming · S05 Panel Inspection |
+| **Body Shop** | S06 Underbody Assembly · S07 Side Frame Assembly · S08 Body Framing · S09 Robotic Welding · S10 Structural Inspection · S11 Body-in-White QC |
+| **Paint Shop** | S12 Surface Preparation · S13 Primer Application · S14 Base Coat Painting · S15 Clear Coat & Curing · S16 Paint Quality Inspection |
+| **Final Assembly** | S17 Wiring Harness · S18 Interior Assembly · S19 Instrument Panel · S20 Powertrain Installation · S21 Battery Integration · S22 Chassis Assembly · S23 Wheel Assembly · S24 Door & Exterior Fitment · S25 Final Assembly Check |
+| **Testing & Quality** | S26 Electrical System Test · S27 Functional Testing · S28 Safety & Quality Inspection · S29 End-of-Line Testing · S30 Final Approval / Dispatch |
+
+Each station's `type` field is its phase (used for grouping/coloring and for
+the phase-appropriate ambient temperature model — Body Shop runs hot from
+welding, Paint Shop runs warm from booths/curing ovens); its `name` field is
+the specific operation (used everywhere in the UI that used to show a
+repeated generic label).
+
+
 
 - **Dataset**: `SyntheticWorldGenerator` (`app/ml/synthetic_world.py`) runs
   ~40 independent, domain-randomized trajectories (130 ticks x 30 stations
@@ -174,9 +197,177 @@ Physical/Observable domain (simulated)
   python scripts/train_models.py
   ```
 
-## Virtual sensors
+## Real-world complexities addressed in this pass
 
-Stations **S11** and **S23** are configured with `has_physical_sensor = False`
+A hardcoded-values/design audit found several places where the prototype
+was either duplicating "magic number" thresholds across files or glossing
+over a real operational constraint. This section documents what changed
+and why — see the git history / diffs for the actual code.
+
+**Fixed: scattered magic numbers.** Risk-level and alert thresholds
+(0.70, 0.45, 0.22, 0.65, 10.0, 78.0, 25 ticks, ...) used to be inline
+literals duplicated across `app/simulation/engine.py`. They're now named
+constants in `app/config.py` (`RISK_RED_THRESHOLD`,
+`ALERT_DEFECT_THRESHOLD`, `ALERT_COOLDOWN_TICKS`, etc.) so they can be
+reviewed and tuned in one place instead of drifting silently.
+
+**Fixed: every station "the same".** `STATION_TYPE_CYCLE` cycled through
+10 generic names every 10 stations, so S11-S20 and S21-S30 were visually
+and functionally identical to S01-S10. Replaced with an explicit
+30-station realistic flow (Press Shop -> Body Shop -> Paint Shop -> Final
+Assembly -> Testing) in `STATION_DEFINITIONS`. See "The 30-station line"
+above.
+
+**Fixed: uniform sensor coverage.** Every station used to be either fully
+instrumented or have a virtual-sensor temperature estimate — nothing
+modeled a station with *no* automated sensing at all, which the brief
+explicitly calls out ("some stations rely entirely on manual checklists").
+Added a third **manual** sensor tier — see "Instrumentation tiers" below.
+
+**Fixed: interventions with no operational-risk model.** Every
+intervention used to be applied instantly, with no distinction between
+"reroute an AGV" (safe anytime) and "physically replace tooling" (a real
+plant only does this during a scheduled maintenance window). Added
+maintenance-window gating — see "Maintenance windows" below.
+
+**Fixed: no way to know if the system is trustworthy.** Alerts fired and
+were never revisited — there was no way to tell a real catch from a false
+alarm, which the brief specifically warns erodes operator trust. Added
+alert-outcome evaluation and a precision metric — see "Validation and
+trust" below.
+
+**Fixed: single-audience UI.** One dashboard tried to serve floor,
+planning, and leadership needs at once. Split into three role-based views
+— see "Stakeholder views" below.
+
+**Added: an intermittent, hard-to-isolate scenario.** All 7 original
+scenarios ramped smoothly to full severity. Added `intermittent_fault`,
+which flickers on and off in bursts — closer to the brief's "intermittent
+and difficult to isolate using data alone" real-world complexity, and a
+genuinely harder case for the model to catch than a monotonic ramp.
+
+## Instrumentation tiers
+
+Every station is one of three tiers (`app/config.py`:
+`VIRTUAL_SENSOR_STATION_IDS`, `MANUAL_CHECKLIST_STATION_IDS`, everything
+else is `full`) — matching the brief's "majority instrumented, meaningful
+minority manual" assumption instead of uniform coverage:
+
+| Tier | Count | Stations | What's observable |
+|---|---|---|---|
+| **Full** | 24/30 (80%) | everything not listed below | live temperature, torque, vibration |
+| **Virtual** | S09, S14, S20 | 3/30 (10%) | temperature *estimated* (see Virtual sensors); torque/vibration still live |
+| **Manual** | S05, S16, S28 | 3/30 (10%) | nothing live — only a periodic operator checklist result |
+
+Manual-tier stations (`app/simulation/manual_checklist.py`) are a genuine
+data-gap simulation, not just a hidden virtual-sensor variant:
+
+* No temperature/torque/vibration is exposed to the API, the ML features,
+  or the UI at all (`Station.to_public_dict()` returns `null`).
+* An automatic checklist "check" happens every
+  `MANUAL_CHECK_INTERVAL_TICKS` (25 ticks), using the trained defect
+  model's own prediction (from the station's hidden physics) as the
+  ground truth a human inspector is implicitly sampling.
+* Between checks, the last result is held frozen and its confidence
+  decays toward a floor — surfaced in the UI so a stale "pass" is never
+  mistaken for a live all-clear.
+* `POST /api/manual-check/{station_id}` lets an operator log a real
+  checklist result at any time — the literal "operator input" data-gap
+  workaround from the brief.
+* Bottleneck prediction still uses the station's full feature set
+  (queue length and cycle time are physically visible to a supervisor
+  regardless of instrumentation) — but defect prediction for manual-tier
+  stations uses *only* the checklist result, never the hidden sensor
+  features, since defect attribution genuinely depends on a signal these
+  stations don't have live. This split is intentional and documented in
+  `engine.py` rather than being an accidental inconsistency.
+
+## Maintenance windows
+
+Real plants only permit changes to PLCs, line-control logic, or physical
+tooling during scheduled, infrequent maintenance windows — not casually
+mid-shift. `TwinState.maintenance_window_open` models this as a togglable
+flag (`POST /api/maintenance/open` / `/close`), and
+`app.config.MAINTENANCE_WINDOW_REQUIRED_ACTIONS` (`REPLACE_TOOL`,
+`INCREASE_BUFFER`, `REDUCE_BUFFER`) gates exactly the interventions that
+represent a physical/control-logic change behind it:
+
+* Attempting a gated action while the window is closed raises
+  `MaintenanceWindowRequired` (surfaced as `409` from
+  `POST /api/interventions/apply`) and mutates nothing.
+* Purely operational actions (`REROUTE_AGV`, `REDUCE_STATION_SPEED`,
+  `INSPECT_STATION`, `PAUSE_STATION`) remain available anytime, matching
+  how plants actually run day to day.
+* `GET /api/interventions/recommend/{id}` marks each candidate with
+  `requires_maintenance_window` so the UI can show the constraint before
+  the user even tries to click Apply.
+
+## Validation and trust
+
+Every `defect`/`bottleneck` alert is re-evaluated
+`ALERT_EVAL_HORIZON_TICKS` (20 ticks) after it fires
+(`TwinState.evaluate_pending_alerts`):
+
+* **Confirmed** — the risk that triggered it is still elevated, or an
+  operator applied an intervention in response.
+* **False alarm** — the risk subsided on its own with no corrective
+  action, i.e. the alert didn't reflect a problem worth acting on.
+
+The aggregate is `confirmed / (confirmed + false_alarm)`, exposed via
+`GET /api/alerts/trust` and surfaced on the Plant Manager view. This is
+exactly the mechanism the brief asks for: "predictive claims must be
+validated against real outcomes over time... too many false alarms erode
+trust." **Known limitation:** this is currently in-memory only and resets
+on restart — persisting outcomes durably just needs the DB-assigned alert
+ID stored back on the in-memory `Alert` object at insert time (not yet
+wired up).
+
+## Stakeholder views
+
+Three role-based views share the same underlying twin (switch with the
+control in the header), addressing the brief's "different users need
+different views of the same digital twin":
+
+* **Floor Supervisor** (default) — the live, tick-by-tick dashboard:
+  station grid, predictions, alerts, vehicle risk, intervention log.
+* **Plant Manager** (`GET /api/analytics/trends`) — aggregated history
+  read from the persisted SQLite tables (not the live feed): average
+  risk levels, alerts by severity, top recurring problem stations,
+  interventions by type, and the alert-trust/precision metric.
+* **Leadership** (`GET /api/analytics/roi`) — a transparent, auditable
+  ROI estimate. Every number is either read straight off the live twin
+  (confirmed defect alerts, interventions applied) or a clearly labeled
+  assumption in `app/config.py` (`ASSUMED_COST_PER_ESCAPED_DEFECT_USD`,
+  `ASSUMED_COST_PER_DOWNTIME_HOUR_USD`) — never a fabricated total. Swap
+  the assumptions for a real plant's actuals before using this for
+  anything but a demo.
+
+## Scaling across plants
+
+The brief asks for a design that generalizes beyond one line. What's
+already generic:
+
+* `NUM_STATIONS` / `STATION_DEFINITIONS` can grow to 45-50 stations (the
+  brief's upper range) by extending the list — nothing in the graph,
+  simulation, or ML feature code assumes exactly 30.
+* Sensor-tier assignment (`VIRTUAL_SENSOR_STATION_IDS`,
+  `MANUAL_CHECKLIST_STATION_IDS`) is a plain list of station indices — a
+  legacy plant with lower sensor maturity is just a different (longer)
+  list, not a code change.
+* The ROI calculation takes its cost assumptions from config, not
+  hardcoded numbers, so a second plant's economics don't require touching
+  the formula.
+
+What a genuine multi-plant deployment would still need (not implemented
+here, scope was one line): a `plant_profile` concept selecting which
+`STATION_DEFINITIONS` + sensor-tier lists to load at startup, one twin
+instance per line/plant, and an aggregation layer above the per-plant
+analytics endpoints for a cross-site leadership view.
+
+
+
+Stations **S09 (Robotic Welding)** and **S14 (Base Coat Painting)** are
+configured with `has_physical_sensor = False`
 (`app/config.py`). Their true simulated temperature is never exposed to the
 API, the ML features, or the UI — instead `app/virtual_sensors/virtual_sensor.py`
 reconstructs an estimate from a simplified thermal-balance recurrence driven
@@ -245,6 +436,13 @@ POST /api/simulation/scenario          {scenario, target_station}
 POST /api/demo/run
 GET  /api/demo/status
 GET  /api/virtual-sensors
+GET  /api/manual-checks
+POST /api/manual-check/{station_id}    {result: "pass"|"flag"}
+GET  /api/maintenance/status
+POST /api/maintenance/open
+POST /api/maintenance/close
+GET  /api/analytics/trends              plant-manager view: aggregated history
+GET  /api/analytics/roi                 leadership view: transparent ROI estimate
 GET  /api/twin/snapshot                REST fallback for the WebSocket feed
 WS   /ws/twin                          live TwinState snapshot, about 1.25 Hz
 ```
@@ -302,10 +500,13 @@ pytest -v
 
 26 tests across `test_simulation.py`, `test_predictions.py`,
 `test_bottleneck_model.py`, `test_defect_model.py`, `test_virtual_sensor.py`,
-`test_causal_engine.py`, and `test_interventions.py` — including an
-end-to-end test that injects an anomaly, applies the top-ranked
-intervention, and asserts predicted risk actually declines afterward. All
-26 currently pass (around 9s once models are cached).
+`test_causal_engine.py`, `test_interventions.py`, `test_sensor_tiers.py`,
+and `test_alert_trust.py` — including an end-to-end test that injects an
+anomaly, applies the top-ranked intervention, and asserts predicted risk
+actually declines afterward, plus coverage for the manual-checklist
+workflow, maintenance-window gating (both the block and the allow case),
+and alert-outcome evaluation. All 43 currently pass (around 10-25s
+depending on caching).
 
 ---
 

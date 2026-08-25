@@ -115,26 +115,41 @@ async def run_signature_demo(runtime_module) -> None:
     await log_step(f"Ranked candidates: {ranked_summary}", 5)
     await asyncio.sleep(2)
     await log_step(
-        f"Recommending: {best.description} (confidence {best.confidence}%).", 5,
+        f"Recommending: {best.description} (confidence {best.confidence}%). "
+        f"Go to S{best.target:02d} -> Fix It to apply it live.", 5,
     )
-    await asyncio.sleep(4)
 
     async with lock:
-        result = apply_intervention(state.stations, best.action, best.target)
-        rec = runtime_module.record_intervention(best.action, best.target, best.description, result["before"])
-        if best.action in ("REPLACE_TOOL", "INSPECT_STATION") and state.scenario_target == best.target:
-            state.active_scenario = "normal"
-            state.scenario_target = None
+        state.demo_mode_active = False
+        state.demo_awaiting_manual_apply = True
+        state.demo_awaiting_target = best.target
+        state.demo_awaiting_action = best.action
+        state.demo_awaiting_worst = worst
+        state.demo_awaiting_worst_prob = worst_prob
 
-    await log_step(f"Applied intervention: {best.action} on S{best.target:02d}.", 6)
+
+async def finish_demo_after_manual_apply(runtime_module) -> None:
+    """Called after a manual Fix-It apply matches what the demo was
+    waiting for -- advances the stepper the rest of the way and logs the
+    recovery line, so the demo card reflects a manually-applied fix."""
+    state = runtime_module.twin_state
+    manager = runtime_module.manager
+    lock = runtime_module.state_lock
+
+    async with lock:
+        worst = state.demo_awaiting_worst
+        worst_prob = state.demo_awaiting_worst_prob
+    if worst is None:
+        return
+
     await asyncio.sleep(10)
 
     async with lock:
         after_station = state.stations[worst]
-        state.demo_log.append(
+        msg = (
             f"Recovery: S{worst:02d} defect risk now {round(after_station.defect_probability * 100)}% "
             f"(was {round(worst_prob * 100)}%)."
         )
-        state.demo_mode_active = False
-    await manager.broadcast({"type": "demo_log", "message": state.demo_log[-1], "step": 7})
-    await log_step("Signature demo complete.", 7)
+        state.demo_log.append(msg)
+        state.demo_step_index = 7
+    await manager.broadcast({"type": "demo_log", "message": msg, "step": 7})

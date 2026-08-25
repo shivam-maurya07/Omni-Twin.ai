@@ -93,7 +93,7 @@ def step_station_physics(
     station.operator_dwell = _clip(max(0.0, station.operator_dwell * 0.5 + dwell_bias + abs(rng.gauss(0, 0.3))), 0, 15)
 
     # --- health: slow fatigue, faster under anomaly, restored by interventions elsewhere ---
-    station.health = _clip(station.health - 0.0006 * health_decay_mult - severity * 0.001, 0.05, 1.0)
+    station.health = _clip(station.health - 0.0002 * health_decay_mult - severity * 0.001, 0.05, 1.0)
 
     # --- cycle time: target scaled by health deficit + anomaly + AGV/operator friction ---
     health_penalty = (1 - station.health) * 0.35
@@ -115,4 +115,3 @@ def step_station_physics(
         "vibration_norm": round(vibration_norm, 3),
         "health_deficit": round(1 - station.health, 3),
     }
-

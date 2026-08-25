@@ -60,3 +60,19 @@ def test_propagation_reaches_downstream_station(fresh_engine):
     assert st12.incoming_risk > 0.0 or any(
         eng.state.stations[i].incoming_risk > 0.0 for i in (10, 11, 12, 13)
     )
+
+
+def test_intermittent_fault_actually_flickers(fresh_engine):
+    """The intermittent scenario must genuinely go dormant between bursts
+    (a smooth ramp would defeat the point of modelling a hard-to-isolate,
+    non-continuous issue)."""
+    eng = fresh_engine
+    eng.start_scenario("intermittent_fault", target=22)
+    local_anomaly_samples = []
+    for _ in range(40):
+        eng.tick()
+        local_anomaly_samples.append(eng.state.stations[22].local_anomaly)
+    # it should be elevated at some point and much lower at another --
+    # i.e. not monotonically increasing like the other scenarios
+    assert max(local_anomaly_samples) > 0.2
+    assert min(local_anomaly_samples[5:]) < max(local_anomaly_samples) * 0.6

@@ -1,9 +1,18 @@
 import type {
-  Alert, Explanation, InterventionCandidate, InterventionRecord, ScenarioOption,
-  StationDetail, TwinSnapshot, Vehicle, VirtualSensorReading,
+  Alert, AlertTrust, Explanation, InterventionCandidate, InterventionRecord, MaintenanceStatus,
+  ManualCheckReading, RoiBreakdown, ScenarioOption, StationDetail, TrendData, TwinSnapshot, Vehicle,
+  VirtualSensorReading,
 } from "../types/twin";
 
 const BASE = "/api";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
 
 async function j<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
@@ -12,7 +21,13 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
-    throw new Error(`${res.status} ${text}`);
+    let message = text;
+    try {
+      message = JSON.parse(text).detail ?? text;
+    } catch {
+      // not JSON, use raw text
+    }
+    throw new ApiError(res.status, message);
   }
   return res.json() as Promise<T>;
 }
@@ -24,6 +39,7 @@ export const api = {
   station: (id: string) => j<StationDetail>(`/stations/${id}`),
   vehicles: () => j<Vehicle[]>("/vehicles"),
   alerts: () => j<Alert[]>("/alerts"),
+  alertsTrust: () => j<AlertTrust>("/alerts/trust"),
   interventions: () => j<InterventionRecord[]>("/interventions"),
   recommend: (station: string) => j<InterventionCandidate[]>(`/interventions/recommend/${station}`),
   applyIntervention: (action: string, target_station: number) =>
@@ -51,4 +67,15 @@ export const api = {
   demoStatus: () => j<{ active: boolean; step: number; log: string[] }>("/demo/status"),
 
   virtualSensors: () => j<VirtualSensorReading[]>("/virtual-sensors"),
+
+  manualChecks: () => j<ManualCheckReading[]>("/manual-checks"),
+  submitManualCheck: (station: string, result: "pass" | "flag") =>
+    j(`/manual-check/${station}`, { method: "POST", body: JSON.stringify({ result }) }),
+
+  maintenanceStatus: () => j<MaintenanceStatus>("/maintenance/status"),
+  openMaintenanceWindow: () => j<{ open: boolean }>("/maintenance/open", { method: "POST" }),
+  closeMaintenanceWindow: () => j<{ open: boolean }>("/maintenance/close", { method: "POST" }),
+
+  trends: () => j<TrendData>("/analytics/trends"),
+  roi: () => j<RoiBreakdown>("/analytics/roi"),
 };
