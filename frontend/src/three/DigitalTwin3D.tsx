@@ -12,6 +12,14 @@ const RISK_HEX: Record<string, string> = {
   blue: "#2dd4bf",
 };
 
+const RISK_LABEL: Record<string, string> = {
+  green: "Normal",
+  yellow: "Warning",
+  orange: "Degrading",
+  red: "High risk",
+  blue: "Intervention",
+};
+
 interface Props {
   stations: Station[];
   vehicles: Vehicle[];
@@ -21,7 +29,7 @@ interface Props {
 }
 
 // world-space layout: mirrors the same row/col topology as the 2D grid,
-// just projected into x/z so the physical adjacency judges see is identical
+// so physical adjacency in 3D matches physical adjacency in the sim
 function layout(stations: Station[]) {
   const cols = Math.max(...stations.map((s) => s.col), 0) + 1;
   const spacing = 2.6;
@@ -112,23 +120,74 @@ function StationNode({
         </mesh>
       )}
 
+      {/* station ID -- large, bold, outlined so it reads over any background */}
       <Text
-        position={[0, 1.25, 0]}
-        fontSize={0.22}
-        color={selected ? "#2dd4bf" : "#e8ecf1"}
+        position={[0, 1.95, 0]}
+        fontSize={0.34}
+        fontWeight="bold"
+        color={selected ? "#2dd4bf" : "#ffffff"}
+        outlineWidth={0.028}
+        outlineColor="#0a0d12"
         anchorX="center"
         anchorY="bottom"
-        font={undefined}
       >
         {station.id}
       </Text>
 
-      <Html position={[0, -0.35, 0]} center distanceFactor={9} occlude>
-        <div className="pointer-events-none whitespace-nowrap font-mono text-[9px] text-dim">
+      {/* station name -- always-visible chip, billboarded, raised clear of the
+          tower top / vehicle glyph so the glowing station itself stays visible */}
+      <Html position={[0, 1.65, 0]} center distanceFactor={10} occlude zIndexRange={[0, 10]}>
+        <div
+          className="pointer-events-none whitespace-nowrap rounded-sm border px-1.5 py-0.5 font-mono text-[9.5px] font-medium backdrop-blur-sm"
+          style={{
+            borderColor: selected ? "#2dd4bf80" : "#232a36",
+            backgroundColor: "#0a0d12cc",
+            color: selected ? "#2dd4bf" : "#c7ceda",
+          }}
+        >
           {station.name}
         </div>
       </Html>
+
+      {/* click-to-inspect info card, rendered in 3D space well above the
+          selected station so the glowing tower/ring stays fully in view */}
+      {selected && (
+        <Html position={[0, 2.85, 0]} center distanceFactor={9} zIndexRange={[10, 20]}>
+          <div className="w-52 rounded border border-signal/40 bg-panel/95 p-2.5 shadow-xl backdrop-blur-sm">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="font-display text-[12px] font-semibold text-ink">{station.id}</span>
+              <span
+                className="rounded-sm px-1.5 py-px font-mono text-[9px] font-semibold uppercase tracking-wide"
+                style={{ backgroundColor: `${color}26`, color }}
+              >
+                {RISK_LABEL[station.risk_level]}
+              </span>
+            </div>
+            <div className="mb-2 truncate font-mono text-[10px] text-dim">{station.name}</div>
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono text-[10px]">
+              <Row label="Status" value={station.status} />
+              <Row label="Queue" value={`${station.queue_length}/${station.capacity}`} />
+              <Row label="Bottleneck" value={`${Math.round(station.bottleneck_probability * 100)}%`} valueColor={station.bottleneck_probability > 0.45 ? "#f97316" : undefined} />
+              <Row label="Defect" value={`${Math.round(station.defect_probability * 100)}%`} valueColor={station.defect_probability > 0.45 ? "#ef4444" : undefined} />
+              <Row label="Health" value={`${Math.round(station.health * 100)}%`} />
+              <Row label="Cycle" value={`${station.cycle_time.toFixed(1)}s`} />
+            </div>
+            <div className="mt-2 border-t border-hairline pt-1.5 text-center font-mono text-[9px] text-dim">
+              Full detail panel open on the right →
+            </div>
+          </div>
+        </Html>
+      )}
     </group>
+  );
+}
+
+function Row({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
+  return (
+    <div className="flex items-center justify-between">
+      <span className="text-dim">{label}</span>
+      <span style={{ color: valueColor ?? "#e8ecf1" }} className="font-medium">{value}</span>
+    </div>
   );
 }
 
@@ -158,8 +217,8 @@ export default function DigitalTwin3D({ stations, selected, onSelect, scenarioTa
   const center = orderedPoints.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(orderedPoints.length || 1);
 
   return (
-    <div className="h-[420px] w-full overflow-hidden rounded border border-hairline bg-panel">
-      <Canvas shadows camera={{ position: [center.x + 8, 9, center.z + 11], fov: 42 }}>
+    <div className="h-[480px] w-full overflow-hidden rounded border border-hairline bg-panel">
+      <Canvas shadows camera={{ position: [center.x + 8.5, 10.5, center.z + 12], fov: 44 }}>
         <Suspense fallback={null}>
           <color attach="background" args={["#0a0d12"]} />
           <fog attach="fog" args={["#0a0d12", 18, 34]} />
@@ -191,7 +250,7 @@ export default function DigitalTwin3D({ stations, selected, onSelect, scenarioTa
             minDistance={6}
             maxDistance={26}
             maxPolarAngle={Math.PI / 2.15}
-            autoRotate
+            autoRotate={!selected}
             autoRotateSpeed={0.4}
           />
         </Suspense>
