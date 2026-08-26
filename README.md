@@ -49,7 +49,7 @@ code that actually runs, not a mock.
 
 ## Quick start
 
-### Option A — Docker (recommended for judges)
+<!-- ### Option A — Docker (recommended for judges)
 
 ```bash
 docker compose up --build
@@ -60,9 +60,10 @@ docker compose up --build
 
 First boot trains the ML models automatically (~30-60s the very first time;
 the repo ships with pre-trained models under `backend/models_store/` so this
-is normally instant). Everything else starts immediately.
+is normally instant). Everything else starts immediately. -->
 
-### Option B — Local development
+<!-- ### Option B — Local development -->
+### — Local development
 
 **Backend**
 
