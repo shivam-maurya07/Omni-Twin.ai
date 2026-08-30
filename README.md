@@ -48,21 +48,7 @@ code that actually runs, not a mock.
 ---
 
 ## Quick start
-
-<!-- ### Option A — Docker (recommended for judges)
-
-```bash
-docker compose up --build
-```
-
-- Frontend: http://localhost:5173
-- Backend docs (Swagger UI): http://localhost:8000/docs
-
-First boot trains the ML models automatically (~30-60s the very first time;
-the repo ships with pre-trained models under `backend/models_store/` so this
-is normally instant). Everything else starts immediately. -->
-
-<!-- ### Option B — Local development -->
+<!-- ### — Local development -->
 ### — Local development
 
 **Backend**
@@ -107,19 +93,111 @@ any station.
 
 ## Architecture
 
-See [`docs/architecture.md`](docs/architecture.md) for the full ISO
-23247-inspired layering diagram and a step-by-step trace of one demo cycle.
-Short version:
+# OmniTwin.ai — Architecture
+
+## ISO 23247-inspired layering
 
 ```
-Physical/Observable domain (simulated)
-   -> Simulated data collection (correlated telemetry + virtual sensors)
-   -> Digital Twin core (TwinState + SimulationEngine + PropagationEngine)
-   -> Predictive intelligence (RandomForest bottleneck/defect models + SHAP)
-   -> Prescriptive engine (causal counterfactual rollouts + intervention ranking)
-   -> Command center (React dashboard, REST + WebSocket)
+┌───────────────────────────────────────────────────────────────────────┐
+│ PHYSICAL / OBSERVABLE DOMAIN                                          │
+│   30 virtual assembly stations, AGVs, vehicles                        │
+│   -> app/simulation/{stations,vehicles,graph}.py                      │
+└───────────────────────────────────────────────────────────────────────┘
+                                  │ physics + noise
+                                  ▼
+┌───────────────────────────────────────────────────────────────────────┐
+│ SIMULATED DATA COLLECTION                                             │
+│   Correlated telemetry generator + physics-informed virtual sensors   │
+│   -> app/simulation/telemetry.py, app/virtual_sensors/                │
+└───────────────────────────────────────────────────────────────────────┘
+                                  │ features
+                                  ▼
+┌───────────────────────────────────────────────────────────────────────┐
+│ DIGITAL TWIN CORE                                                     │
+│   TwinState (single source of truth) + SimulationEngine (tick loop)   │
+│   + PropagationEngine (spatio-temporal graph risk propagation)        │
+│   -> app/twin_state.py, app/simulation/engine.py, propagation.py      │
+└───────────────────────────────────────────────────────────────────────┘
+                                  │ feature vectors
+                                  ▼
+┌───────────────────────────────────────────────────────────────────────┐
+│ PREDICTIVE INTELLIGENCE                                               │
+│   RandomForest bottleneck + defect classifiers, trained on a          │
+│   domain-randomized synthetic dataset. SHAP explainability.           │
+│   -> app/ml/, app/explainability/                                     │
+└───────────────────────────────────────────────────────────────────────┘
+                                  │ risk + explanation
+                                  ▼
+┌───────────────────────────────────────────────────────────────────────┐
+│ PRESCRIPTIVE ENGINE                                                   │
+│   Causal DAG + counterfactual rollouts rank 7 candidate               │
+│   interventions; applying one mutates the live twin state.            │
+│   -> app/causal/, app/interventions/                                  │
+└───────────────────────────────────────────────────────────────────────┘
+                                  │ REST + WebSocket
+                                  ▼
+┌───────────────────────────────────────────────────────────────────────┐
+│ USER ENTITY / COMMAND CENTER                                          │
+│   React dashboard: line view, predictions, alerts, root-cause,        │
+│   intervention panel, scenario simulator, signature demo mode.        │
+│   -> frontend/src/                                                    │
+└───────────────────────────────────────────────────────────────────────┘
 ```
 
+## Request/data flow for one "signature demo" cycle
+
+```
+ [Scenario button / demo task]
+        │  POST /api/simulation/scenario
+        ▼
+ SimulationEngine.start_scenario()
+        │  every tick, ramped AnomalyConfig applied at target station
+        ▼
+ step_station_physics()  ──────────────►  correlated torque/temp/vibration/health drift
+        │
+        ▼
+ PropagationEngine.emit()/.step()  ────►  decayed, delayed "risk packets" flow downstream
+        │
+        ▼
+ build_features() (per station, batched)
+        │
+        ▼
+ predict_batch() ─── RandomForest x2 ──► bottleneck_probability, defect_probability
+        │
+        ▼
+ TwinState updated, alerts raised, WebSocket broadcast to all clients
+        │
+        ▼
+ [User opens a station] → GET /api/explanations/{id} → SHAP → root-cause panel
+        │
+        ▼
+ [User opens "Fix it"] → GET /api/interventions/recommend/{id}
+        │      rank_interventions() runs several short counterfactual
+        │      rollouts per candidate action via the SAME physics/propagation code
+        ▼
+ [User clicks Apply] → POST /api/interventions/apply
+        │      apply_intervention() mutates the LIVE Station object
+        ▼
+ Subsequent ticks show risk actually declining -> RECOVER
+```
+
+## Why a graph-and-rules engine instead of a trained GNN
+
+The pitch document's research framing (Spatio-Temporal Graph, GLTC, PINN,
+Cosmos/Omniverse synthetic worlds) describes techniques that assume GPU
+infrastructure, large real or photoreal datasets, and weeks of tuning. None
+of that is available for a laptop-CPU hackathon prototype. Instead:
+
+* the **graph** is real (NetworkX `DiGraph`) and every prediction/propagation
+  computation walks it generically, so a more advanced model could be
+  substituted later without changing the surrounding architecture;
+* **propagation** is an explicit, inspectable simulation (decayed, delayed
+  "risk packets"), not a black box — you can point at exactly why a
+  downstream station's risk moved;
+* **prediction** is genuine supervised ML (RandomForestClassifier) trained on
+  a domain-randomized synthetic dataset with forward-looking labels, not a
+  hardcoded number;
+* **explainability** is real SHAP output computed against the trained model.
 ---
 
 ## Key features and where they live
@@ -513,10 +591,9 @@ depending on caching).
 
 ## Demo instructions (for judges / presenters)
 
-1. `docker compose up --build` (or the two-terminal local dev setup above).
-2. Open the frontend. The line is running normally; you'll see vehicles
+1. Open the frontend. The line is running normally; you'll see vehicles
    moving and 30 stations color-coded by risk.
-3. Click **Run Signature Demo** and narrate along with the on-screen step
+2. Click **Run Signature Demo** and narrate along with the on-screen step
    tracker and log, or drive it manually:
    - **Simulation Scenarios** panel -> *Torque Drift* (defaults to Station 9).
    - Watch stations downstream shift from green to yellow to orange as the
@@ -527,7 +604,7 @@ depending on caching).
    - **Fix it** tab, review the ranked interventions, **Apply Intervention**.
    - Watch the **Intervention Log** and the station's risk bars recover over
      the next several ticks.
-4. **Reset Simulation** returns to a clean, deterministic starting state.
+3. **Reset Simulation** returns to a clean, deterministic starting state.
 
 ---
 
